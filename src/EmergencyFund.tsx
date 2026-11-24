@@ -101,7 +101,7 @@ export default function EmergencyFund({
       <div className="bank-toolbar">
         <div>
           <h2>Build it. Protect it. Replenish it.</h2>
-          <p>Deposits add new money; transfers move savings already tracked.</p>
+          <p>Add savings moves money from Bank. Add new money to Bank first.</p>
         </div>
         <div className="button-row">
           <button
@@ -218,21 +218,38 @@ export function EmergencyForm({
         candidates.find((g) => g.category === "Emergency")?.id ||
         "",
     );
+  let entered = 0;
+  try {
+    entered = parseMoney(amount);
+  } catch {
+    /* Allow partial input. */
+  }
+  const fromBank =
+    mode === "emergency_deposit" ||
+    (mode === "emergency_transfer" && direction === "to_fund");
   const { submit, busy, error } = useSubmit(save);
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    void submit(mode, () => {
-      if (
-        (mode === "emergency_spend" || mode === "emergency_from_goal") &&
-        !confirmed
-      )
-        throw new Error("Confirm the details before recording this change.");
-      return mode === "emergency_settings"
-        ? { target: amount === "" ? null : parseMoney(amount) }
-        : mode === "emergency_from_goal"
-          ? { goal_id: goalId }
-          : { amount: parseMoney(amount), date, note, direction };
-    });
+    void submit(
+      mode === "emergency_deposit" ? "emergency_transfer" : mode,
+      () => {
+        if (
+          (mode === "emergency_spend" || mode === "emergency_from_goal") &&
+          !confirmed
+        )
+          throw new Error("Confirm the details before recording this change.");
+        return mode === "emergency_settings"
+          ? { target: amount === "" ? null : parseMoney(amount) }
+          : mode === "emergency_from_goal"
+            ? { goal_id: goalId }
+            : {
+                amount: parseMoney(amount),
+                date,
+                note,
+                direction: mode === "emergency_deposit" ? "to_fund" : direction,
+              };
+      },
+    );
   }
   return (
     <form className="form-stack" onSubmit={onSubmit}>
@@ -343,17 +360,25 @@ export function EmergencyForm({
           ) : (
             <p className="form-note">
               {mode === "emergency_deposit"
-                ? "Adds money not yet recorded in the tracker. Use Transfer for money already in Bank."
+                ? "Moves this amount from Bank into Emergency Fund. Total cash stays the same; add new money to Bank first."
                 : "Moves tracked cash without increasing total savings."}
             </p>
           )}
         </>
+      )}
+      {fromBank && entered > 0 && (
+        <p className={entered > bank ? "form-error" : "form-note"}>
+          {entered > bank
+            ? "Bank does not have enough cash. Add money to Bank first."
+            : `Bank after allocation: ${money(bank - entered, c)}. Total cash stays the same.`}
+        </p>
       )}
       <ErrorMessage error={error} />
       <button
         className="button primary full"
         disabled={
           busy ||
+          (fromBank && entered > bank) ||
           ((mode === "emergency_spend" || mode === "emergency_from_goal") &&
             !confirmed)
         }
@@ -368,7 +393,7 @@ export function EmergencyForm({
                 ? "Move goal to Emergency Fund"
                 : mode === "emergency_transfer"
                   ? "Transfer savings"
-                  : "Add emergency savings"}
+                  : "Move from Bank"}
       </button>
     </form>
   );

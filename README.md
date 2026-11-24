@@ -60,7 +60,7 @@ Password reset uses Supabase email delivery. Allow the local URL http://127.0.0.
 ## Behavior
 
 - Goals have one main milestone and optional intermediate/stretch milestones, all sharing one balance. Cumulative targets and dates increase together.
-- Starting savings come from untracked cash or Bank. Moving Bank money does not count as new savings.
+- All starting goal savings and later goal contributions come from Bank. Deposit new money into Bank first; allocations never increase total tracked cash.
 - Original weekly/monthly plans stay fixed. Catch-up schedules recalculate from today. Calendar months, partial periods, and exact-cent installment rounding are supported.
 - Status compares saved money with the original baseline. Past deadlines show overdue. Charts compare main and stretch schedules separately; cumulative milestones share a balance.
 - Future-start goals are scheduled with zero opening savings. Deposits/transfers are blocked until their start date, and they do not reduce the current income forecast. Scheduled plans can be edited or archived.
@@ -129,8 +129,14 @@ The overview retains the combined savings chart and also shows a chart for each 
 
 Settings support weekly (weekday), every two weeks (known payday anchor), twice monthly (two days), or monthly (day) comparisons, with daily comparison retained until a schedule is chosen. Status and ahead/behind amounts compare saved balances with the original linear plan at the latest payday on or before today, bounded by the plan’s starting baseline. On payday the contribution is due; between paydays the expected amount stays fixed. Month-end dates clamp to shorter months. A goal’s final deadline still requires its full target even between paydays. Chart paths and catch-up contribution calculations remain linear/daily.
 
-Emergency Fund is its own ledger account, excluded from Bank spending capacity, goal totals, charts and required main-milestone savings. Total tracked cash includes Bank + goals + Emergency Fund. The Emergency Fund page supports new deposits, transfers to/from Bank, an optional reserve target, and emergency expenses with a reason and confirmation. Cash and dated-overdraft protections apply. History supports corrections.
+Emergency Fund is its own ledger account, excluded from Bank spending capacity, goal totals, charts and required main-milestone savings. Total tracked cash includes Bank + goals + Emergency Fund. The Emergency Fund page supports allocations from Bank, transfers to/from Bank, an optional reserve target, and emergency expenses with a reason and confirmation. Cash and dated-overdraft protections apply. History supports corrections.
 
 Use **Emergency Fund → Move an existing goal** to transfer a goal’s entire balance into the reserve and archive that goal. No cash is created or spent; the former goal’s transactions and milestones remain in history/export. If no reserve target is set, its main target is copied. This is a deliberate one-time action; existing goals are not automatically reclassified.
 
 The additive `20261117215821_pay_periods_and_emergency_fund.sql` migration extends existing owner-only profiles/accounts and the command function. It does not introduce new data access grants. It was applied to the live project on November 17, 2026; do not replay it there. The rollback smoke test passed for pay settings, Emergency Fund accounting, goal conversion, cash preservation and owner isolation. For a new project, apply once after earlier migrations.
+
+## Bank is the funding source
+
+New money enters through Bank deposits only. Goal Add savings, starting allocations when creating a goal, and Emergency Fund Add savings all transfer tracked Bank cash. The database also enforces this for older clients still sending goal/ Emergency Fund deposit commands or an opening_source of new. Insufficient funds and dated overdrafts roll back the whole request. Existing ledger entries are preserved. Initial goal allocations use the goal start date, so Bank must have held that cash on that date.
+
+The `20261124033701_bank_is_only_funding_source.sql` migration was applied to the live project on November 23, 2026. The focused live rollback smoke test passed for goal funding, Emergency Fund allocations, legacy starting allocations, retry idempotency, and insufficient-funds rollback; all synthetic records were rolled back. Do not replay the migration there.

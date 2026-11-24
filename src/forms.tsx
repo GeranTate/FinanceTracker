@@ -97,8 +97,7 @@ export function GoalForm({
   const [category, setCategory] = useState(goal?.category || "Other"),
     [color, setColor] = useState(goal?.color || "sage");
   const [start, setStart] = useState(goal?.start_date || now),
-    [opening, setOpening] = useState("0"),
-    [source, setSource] = useState("new");
+    [opening, setOpening] = useState("0");
   const [rows, setRows] = useState(
     existing.length
       ? existing.map((m) => ({
@@ -185,7 +184,7 @@ export function GoalForm({
       color,
       start_date: start,
       opening: scheduled ? 0 : parseMoney(opening),
-      opening_source: source,
+      opening_source: "bank",
       milestones: rows.map((r) => ({ ...r, target: parseMoney(r.target) })),
     }));
   }
@@ -260,7 +259,7 @@ export function GoalForm({
         </label>
         {!goal && !scheduled && (
           <AmountInput
-            label={`Already saved (${data.settings.currency})`}
+            label={`Starting allocation from Bank (${data.settings.currency})`}
             value={opening}
             onChange={setOpening}
           />
@@ -272,17 +271,18 @@ export function GoalForm({
           goal once it starts. It won’t reduce your current income forecast.
         </p>
       )}
-      {!goal && !scheduled && safeMoney(opening) > 0 && (
-        <label>
-          Where is this money coming from?
-          <select value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="new">Savings not yet recorded in the tracker</option>
-            <option value="bank">
-              Transfer from Bank (
-              {money(bankBalance(data), data.settings.currency)})
-            </option>
-          </select>
-        </label>
+      {!goal && !scheduled && (
+        <p className="form-note">
+          Starting savings are moved from Bank on the goal’s start date. Bank
+          currently holds {money(bankBalance(data), data.settings.currency)}; it
+          must also have enough on that date. Add new money to Bank first.
+        </p>
+      )}
+      {!goal && balance > bankBalance(data) && (
+        <p className="form-error">
+          Bank does not have enough cash for this starting allocation. Add money
+          to Bank first.
+        </p>
       )}
       <div className="section-label">
         <h3>Milestones</h3>
@@ -413,7 +413,10 @@ export function GoalForm({
         </p>
       )}
       <ErrorMessage error={error} />
-      <button className="button primary full" disabled={busy}>
+      <button
+        className="button primary full"
+        disabled={busy || (!goal && balance > bankBalance(data))}
+      >
         {busy ? "Saving…" : goal ? "Save new plan" : "Create goal"}
         <ArrowRight size={17} />
       </button>
@@ -447,6 +450,9 @@ export function MoneyForm({
     primary = data.milestones.find(
       (m) => m.goal_id === selected && m.is_primary,
     );
+  const fundingGoal = mode === "deposit" && Boolean(selected);
+  const fromBank =
+    fundingGoal || (mode === "transfer" && direction === "to_goal");
   const funded = Boolean(primary && saved >= primary.target);
   const scheduled = Boolean(goal && goal.start_date > now);
   return (
@@ -454,7 +460,11 @@ export function MoneyForm({
       className="form-stack"
       onSubmit={(e) => {
         e.preventDefault();
-        void submit(mode, () => {
+        void submit(fundingGoal ? "transfer" : mode, () => {
+          if (fromBank && parseMoney(amount) > bank)
+            throw new Error(
+              "Bank does not have enough cash. Add money to Bank first.",
+            );
           if (scheduled)
             throw new Error("Saving opens on the goal’s start date.");
           if (mode === "acquire" && !confirmed)
@@ -462,7 +472,7 @@ export function MoneyForm({
           return {
             goal_id: selected || null,
             amount: parseMoney(amount),
-            direction,
+            direction: fundingGoal ? "to_goal" : direction,
             date,
             note,
           };
@@ -471,7 +481,7 @@ export function MoneyForm({
     >
       {mode !== "spend" && (
         <label>
-          {mode === "deposit" ? "Save to" : "Goal"}
+          {mode === "deposit" ? "Destination" : "Goal"}
           <select
             value={selected}
             onChange={(e) => {
@@ -552,12 +562,37 @@ export function MoneyForm({
           }
         />
       </label>
-      {mode === "deposit" && (
-        <p className="form-note">
-          This records new money. To move savings already in Bank, use Transfer
-          instead.
-        </p>
-      )}
+      {mode === "deposit" &&
+        (fundingGoal ? (
+          <div className="purchase-preview">
+            <span className="eyebrow">Move from Bank to this goal</span>
+            <div>
+              <span>Bank now</span>
+              <strong>{money(bank, currency)}</strong>
+            </div>
+            <div>
+              <span>Bank after allocation</span>
+              <strong>{money(bank - price, currency)}</strong>
+            </div>
+            <div>
+              <span>Goal after allocation</span>
+              <strong>{money(saved + price, currency)}</strong>
+            </div>
+            <p className="fine-print">
+              This moves existing money. Total tracked cash stays the same.
+            </p>
+            {price > bank && (
+              <p className="form-error">
+                Bank does not have enough cash. Add money to Bank first.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="form-note">
+            This adds new money to Bank. Goals and the Emergency Fund are funded
+            from Bank.
+          </p>
+        ))}
       {mode === "spend" && (
         <p className="form-note">
           Spending comes from Bank. Available:{" "}
@@ -622,6 +657,7 @@ export function MoneyForm({
         disabled={
           busy ||
           scheduled ||
+          (fromBank && price > bank) ||
           (mode === "acquire" &&
             (!funded || !confirmed || price > bank + saved))
         }
@@ -634,7 +670,9 @@ export function MoneyForm({
               ? "Transfer savings"
               : mode === "spend"
                 ? "Record spending"
-                : "Add savings"}
+                : fundingGoal
+                  ? "Move from Bank"
+                  : "Add money to Bank"}
         <Check size={17} />
       </button>
     </form>

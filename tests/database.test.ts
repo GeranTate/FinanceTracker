@@ -39,6 +39,12 @@ function balance(s: any, goal: string | null) {
     .reduce((sum: number, e: any) => sum + e.amount, 0);
 }
 async function goal(name: string, opening = 0, target = 10000) {
+  if (opening > 0)
+    await cmd("deposit", {
+      amount: opening,
+      date: addDays(now, -60),
+      note: "Fixture Bank funding",
+    });
   return (
     await cmd("create_goal", {
       name,
@@ -46,7 +52,7 @@ async function goal(name: string, opening = 0, target = 10000) {
       color: "sage",
       start_date: addDays(now, -60),
       opening,
-      opening_source: "new",
+      opening_source: "bank",
       milestones: [
         { name: "Main", target, due_date: addDays(now, 60), is_primary: true },
         {
@@ -157,6 +163,7 @@ test("future goals reserve no money and reject deposits until their start date",
     /before the goal starts/,
   );
   await cmd("replan", { ...payload, goal_id: gid, start_date: now });
+  await cmd("deposit", { amount: 100 });
   await cmd("deposit", { goal_id: gid, amount: 100 });
   const empty = (await cmd("create_goal", payload)).goal_id;
   await cmd("archive", { goal_id: empty });
@@ -565,11 +572,11 @@ test("Emergency Fund is separate cash, preserves transfers, blocks overdrafts an
   const before = total(s),
     bankBefore = balance(s, null);
   await cmd("emergency_deposit", { amount: 20000, note: "Reserve" });
-  assert.equal(total(await snapshot()), before + 20000);
-  assert.equal(balance(await snapshot(), null), bankBefore);
+  assert.equal(total(await snapshot()), before);
+  assert.equal(balance(await snapshot(), null), bankBefore - 20000);
   await cmd("emergency_transfer", { amount: 5000, direction: "to_fund" });
-  assert.equal(total(await snapshot()), before + 20000);
-  assert.equal(balance(await snapshot(), null), bankBefore - 5000);
+  assert.equal(total(await snapshot()), before);
+  assert.equal(balance(await snapshot(), null), bankBefore - 25000);
   await assert.rejects(
     () => cmd("emergency_spend", { amount: 1000 }),
     /Describe the emergency/,
@@ -577,15 +584,15 @@ test("Emergency Fund is separate cash, preserves transfers, blocks overdrafts an
   const tx = (
     await cmd("emergency_spend", { amount: 3000, note: "Urgent repair" })
   ).transaction_id;
-  assert.equal(total(await snapshot()), before + 17000);
+  assert.equal(total(await snapshot()), before - 3000);
   await cmd("reverse", { transaction_id: tx });
-  assert.equal(total(await snapshot()), before + 20000);
+  assert.equal(total(await snapshot()), before);
   await assert.rejects(
     () => cmd("emergency_spend", { amount: 900000000, note: "Too much" }),
     /overdraw/,
   );
   await cmd("emergency_transfer", { amount: 1000, direction: "to_bank" });
-  assert.equal(total(await snapshot()), before + 20000);
+  assert.equal(total(await snapshot()), before);
   await asUser(bob);
   await cmd("initialize");
   assert.equal(
@@ -623,4 +630,88 @@ test("moving an existing goal preserves total cash and history, clears the goal 
   assert.equal(after.goals.find((g: any) => g.id === id).status, "archived");
   assert.equal(after.milestones.filter((m: any) => m.goal_id === id).length, 2);
   assert.equal(after.settings.emergency_target, 10000);
+});
+
+test("all goal and Emergency Fund funding comes from Bank, including legacy deposit and opening requests", async () => {
+  await asUser(bob);
+  const bank = balance(await snapshot(), null);
+  if (bank > 0) await cmd("spend", { amount: bank });
+  const gid = await goal("Bank only regression");
+  const unchanged = await snapshot();
+  await assert.rejects(
+    () => cmd("deposit", { goal_id: gid, amount: 1000 }),
+    /overdraw/,
+  );
+  await assert.rejects(
+    () => cmd("emergency_deposit", { amount: 1000 }),
+    /overdraw/,
+  );
+  await assert.rejects(
+    () =>
+      cmd("create_goal", {
+        name: "Cannot invent opening funds",
+        category: "Other",
+        color: "sage",
+        opening: 1000,
+        opening_source: "new",
+        milestones: [
+          {
+            name: "Main",
+            target: 2000,
+            due_date: addDays(now, 30),
+            is_primary: true,
+          },
+        ],
+      }),
+    /overdraw/,
+  );
+  assert.equal(total(await snapshot()), total(unchanged));
+  assert.equal((await snapshot()).goals.length, unchanged.goals.length);
+  await cmd("deposit", { amount: 10000, note: "Only Bank creates cash" });
+  const request = crypto.randomUUID();
+  const tx = await cmd("deposit", { goal_id: gid, amount: 2500 }, request);
+  await cmd("deposit", { goal_id: gid, amount: 2500 }, request);
+  let s = await snapshot();
+  assert.equal(balance(s, null), 7500);
+  assert.equal(balance(s, gid), 2500);
+  assert.equal(total(s), 10000);
+  assert.equal(
+    s.transactions.find((t: any) => t.id === tx.transaction_id).kind,
+    "transfer",
+  );
+  await cmd("emergency_deposit", { amount: 1500 });
+  s = await snapshot();
+  assert.equal(balance(s, null), 6000);
+  assert.equal(total(s), 10000);
+  const created = (
+    await cmd("create_goal", {
+      name: "Bank funded opening",
+      category: "Other",
+      color: "sage",
+      opening: 2000,
+      opening_source: "new",
+      milestones: [
+        {
+          name: "Main",
+          target: 3000,
+          due_date: addDays(now, 30),
+          is_primary: true,
+        },
+      ],
+    })
+  ).goal_id;
+  s = await snapshot();
+  assert.equal(balance(s, null), 4000);
+  assert.equal(balance(s, created), 2000);
+  assert.equal(total(s), 10000);
+  await cmd("reverse", { transaction_id: tx.transaction_id });
+  s = await snapshot();
+  assert.equal(balance(s, null), 6500);
+  assert.equal(balance(s, gid), 0);
+  assert.equal(total(s), 10000);
+  await assert.rejects(
+    () => cmd("deposit", { goal_id: gid, amount: 100, date: addDays(now, -1) }),
+    /overdraw/,
+  );
+  await asUser(alice);
 });

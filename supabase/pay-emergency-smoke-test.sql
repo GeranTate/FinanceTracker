@@ -11,12 +11,13 @@ begin
  perform public.finance_command('initialize','{}',gen_random_uuid());
  perform public.finance_command('settings','{"display_name":"Synthetic","currency":"USD","timezone":"America/New_York","hourly_rate":0,"rate_type":"gross","pay_schedule":{"cadence":"weekly","weekday":5}}',gen_random_uuid());
  if public.finance_snapshot()->'settings'->'pay_schedule'->>'weekday'<>'5' then raise exception 'Pay schedule persistence failed.'; end if;
- perform public.finance_command('deposit','{"amount":10000}',gen_random_uuid());
+ perform public.finance_command('deposit','{"amount":15000}',gen_random_uuid());
  perform public.finance_command('emergency_deposit','{"amount":5000,"note":"Test reserve"}',gen_random_uuid());
  perform public.finance_command('emergency_transfer','{"amount":4000,"direction":"to_fund"}',gen_random_uuid());
  perform public.finance_command('emergency_spend','{"amount":2000,"note":"Synthetic emergency"}',gen_random_uuid());
  if (select coalesce(sum(e.amount),0) from public.entries e join public.accounts a on a.id=e.account_id where a.kind='emergency')<>7000 then raise exception 'Emergency account reconciliation failed.'; end if;
- g:=(public.finance_command('create_goal',jsonb_build_object('name','Synthetic reserve goal','category','Emergency','color','sage','opening',3000,'opening_source','new','milestones',jsonb_build_array(jsonb_build_object('name','Main','target',10000,'due_date',today_on+90,'is_primary',true))),gen_random_uuid())->>'goal_id')::uuid;
+ perform public.finance_command('deposit','{"amount":3000}',gen_random_uuid());
+ g:=(public.finance_command('create_goal',jsonb_build_object('name','Synthetic reserve goal','category','Emergency','color','sage','opening',3000,'opening_source','bank','milestones',jsonb_build_array(jsonb_build_object('name','Main','target',10000,'due_date',today_on+90,'is_primary',true))),gen_random_uuid())->>'goal_id')::uuid;
  select sum(amount) into before_total from public.entries;
  perform public.finance_command('emergency_from_goal',jsonb_build_object('goal_id',g),gen_random_uuid());
  select sum(amount) into after_total from public.entries;

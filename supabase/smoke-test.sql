@@ -13,8 +13,9 @@ declare
   bank_amount bigint; goal_amount bigint; purchase_key uuid; payment_id uuid; scheduled_id uuid;
 begin
   perform public.finance_command('initialize','{}',gen_random_uuid());
+  perform public.finance_command('deposit','{"amount":10000,"note":"Synthetic opening funds in Bank"}',gen_random_uuid());
   result := public.finance_command('create_goal',jsonb_build_object(
-    'name','Synthetic smoke test','category','Other','color','sage','opening',10000,'opening_source','new',
+    'name','Synthetic smoke test','category','Other','color','sage','opening',10000,'opening_source','bank',
     'milestones',jsonb_build_array(
       jsonb_build_object('name','Main','target',10000,'due_date',due_on,'is_primary',true),
       jsonb_build_object('name','Stretch','target',20000,'due_date',due_on+60,'is_primary',false)

@@ -1489,9 +1489,8 @@ export default function App() {
               </p>
               <h3>New money or money already here?</h3>
               <p>
-                Use Add savings for money not yet recorded. Use Transfer to move
-                existing money between Bank and a goal. Transfers never increase
-                total cash.
+                Add new money to Bank first. Add savings on a goal or Emergency
+                Fund moves money from Bank. Transfers never increase total cash.
               </p>
               <h3>Your plan keeps its starting point.</h3>
               <p>
