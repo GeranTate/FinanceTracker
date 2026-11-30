@@ -171,10 +171,81 @@ test("future goals reserve no money and reject deposits until their start date",
     (await snapshot()).goals.find((g: any) => g.id === empty).status,
     "archived",
   );
+  await cmd("restore_goal", { goal_id: empty });
+  await assert.rejects(
+    () =>
+      cmd("transfer", { goal_id: empty, amount: 100, direction: "to_goal" }),
+    /before the goal starts/,
+  );
   const a = await goal("Same deadline A"),
     b = await goal("Same deadline B");
   assert.notEqual(a, b);
 });
+test("restoring an archived goal keeps its account, plans, and activity and allows new savings", async () => {
+  await asUser(alice);
+  const gid = await goal("Restore with savings history", 2500);
+  const payload = { goal_id: gid };
+  await cmd("transfer", { ...payload, direction: "to_bank", amount: 2500 });
+  await cmd("replan", {
+    ...payload,
+    name: "Restore with savings history",
+    category: "Other",
+    color: "sage",
+    start_date: addDays(now, -60),
+    milestones: [
+      {
+        name: "Main",
+        target: 11000,
+        due_date: addDays(now, 30),
+        is_primary: true,
+      },
+      {
+        name: "Stretch",
+        target: 20000,
+        due_date: addDays(now, 90),
+        is_primary: false,
+      },
+    ],
+  });
+  await cmd("archive", payload);
+  const archived = await snapshot();
+  const request = crypto.randomUUID();
+
+  await asUser(bob);
+  await assert.rejects(
+    () => cmd("restore_goal", payload, request),
+    /archived goal not found/i,
+  );
+  await asUser(alice);
+  assert.deepEqual(await cmd("restore_goal", payload, request), payload);
+  assert.deepEqual(await cmd("restore_goal", payload, request), payload);
+  await assert.rejects(
+    () => cmd("restore_goal", payload),
+    /archived goal not found/i,
+  );
+  await assert.rejects(
+    () => cmd("archive", payload, request),
+    /request ID already used/i,
+  );
+
+  const restored = await snapshot();
+  assert.deepEqual(
+    restored.goals.find((g: any) => g.id === gid),
+    { ...archived.goals.find((g: any) => g.id === gid), status: "active" },
+  );
+  for (const key of [
+    "accounts",
+    "milestones",
+    "plan_history",
+    "transactions",
+    "entries",
+  ]) {
+    assert.deepEqual(restored[key], archived[key]);
+  }
+  await cmd("transfer", { ...payload, direction: "to_goal", amount: 1000 });
+  assert.equal(balance(await snapshot(), gid), 1000);
+});
+
 test("purchases do not move cash until paid; partial payments and reversals reconcile", async () => {
   await cmd("deposit", { amount: 50000, note: "Payment funds" });
   const before = total(await snapshot());
@@ -284,6 +355,10 @@ test("acquisition returns surplus, covers shortfalls, clears goals, and records 
   assert.equal(balance(after, null), bankBefore + 3000);
   assert.equal(total(after), total(before) - 9000);
   assert.equal(after.goals.find((g: any) => g.id === under).status, "acquired");
+  await assert.rejects(
+    () => cmd("restore_goal", { goal_id: under }),
+    /archived goal not found/i,
+  );
   await assert.rejects(
     () => cmd("acquire", { goal_id: under, amount: 9000 }),
     /Active goal not found/,
@@ -638,6 +713,11 @@ test("moving an existing goal preserves total cash and history, clears the goal 
   assert.equal(after.goals.find((g: any) => g.id === id).status, "archived");
   assert.equal(after.milestones.filter((m: any) => m.goal_id === id).length, 2);
   assert.equal(after.settings.emergency_target, 10000);
+  await cmd("restore_goal", { goal_id: id });
+  const restored = await snapshot();
+  assert.equal(restored.goals.find((g: any) => g.id === id).status, "active");
+  assert.deepEqual(restored.entries, after.entries);
+  assert.deepEqual(restored.settings, after.settings);
 });
 
 test("all goal and Emergency Fund funding comes from Bank, including legacy deposit and opening requests", async () => {

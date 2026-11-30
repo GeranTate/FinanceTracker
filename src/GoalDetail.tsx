@@ -8,6 +8,7 @@ import {
   Pencil,
   ShoppingBag,
   Archive,
+  ArchiveRestore,
 } from "lucide-react";
 import type { Goal, Snapshot } from "./types";
 import { GoalIcon, Status } from "./components";
@@ -78,6 +79,18 @@ export default function GoalDetail({
               Acquired {dateLabel(goal.acquired_on)}. Your savings history is
               preserved.
             </p>
+          )}
+          {goal.status === "archived" && (
+            <div className="detail-actions">
+              <button
+                className="button secondary"
+                type="button"
+                onClick={() => onAction("restore_goal", goal.id)}
+              >
+                <ArchiveRestore size={16} />
+                Restore goal
+              </button>
+            </div>
           )}
         </div>
       ) : (

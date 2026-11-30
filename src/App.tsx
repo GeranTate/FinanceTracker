@@ -20,6 +20,7 @@ import {
   LogOut,
   Plus,
   RefreshCw,
+  ArchiveRestore,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -100,6 +101,7 @@ type DialogState = {
     | "acquire"
     | "reverse"
     | "archive"
+    | "restore_goal"
     | "help";
   id?: string;
 } | null;
@@ -306,11 +308,13 @@ function GoalCard({
   data,
   onOpen,
   onDeposit,
+  onRestore,
 }: {
   goal: Goal;
   data: Snapshot;
   onOpen: () => void;
   onDeposit: () => void;
+  onRestore?: () => void;
 }) {
   const m = data.milestones.find((m) => m.goal_id === goal.id && m.is_primary);
   if (!m) return null;
@@ -390,27 +394,39 @@ function GoalCard({
                 : "Add savings from Bank"}
           </span>
         </div>
-        <button
-          className="icon-button add-goal-saving"
-          aria-label={
-            goal.status === "active"
-              ? `Add savings to ${goal.name}`
-              : `View ${goal.name}`
-          }
-          disabled={goal.status === "active" && p.status === "Scheduled"}
-          title={
-            p.status === "Scheduled"
-              ? `Saving starts ${dateLabel(goal.start_date)}`
-              : undefined
-          }
-          onClick={onDeposit}
-        >
-          {goal.status === "active" ? (
-            <Plus size={20} />
-          ) : (
-            <ChevronRight size={20} />
-          )}
-        </button>
+        {goal.status === "archived" && onRestore ? (
+          <button
+            className="button secondary"
+            type="button"
+            onClick={onRestore}
+            aria-label={`Restore goal: ${goal.name}`}
+          >
+            <ArchiveRestore size={16} />
+            Restore goal
+          </button>
+        ) : (
+          <button
+            className="icon-button add-goal-saving"
+            aria-label={
+              goal.status === "active"
+                ? `Add savings to ${goal.name}`
+                : `View ${goal.name}`
+            }
+            disabled={goal.status === "active" && p.status === "Scheduled"}
+            title={
+              p.status === "Scheduled"
+                ? `Saving starts ${dateLabel(goal.start_date)}`
+                : undefined
+            }
+            onClick={onDeposit}
+          >
+            {goal.status === "active" ? (
+              <Plus size={20} />
+            ) : (
+              <ChevronRight size={20} />
+            )}
+          </button>
+        )}
       </div>
       {data.milestones.filter((m) => m.goal_id === goal.id).length > 1 && (
         <button className="milestone-link" onClick={onOpen}>
@@ -653,6 +669,7 @@ export default function App() {
     const snapshot = await loadSnapshot();
     setData(snapshot);
     setDialog(null);
+    if (action === "restore_goal") setFilter("active");
     setToast(
       action === "settings"
         ? "Settings saved."
@@ -660,7 +677,9 @@ export default function App() {
           ? "Made it yours. Your Bank balance has been settled."
           : action === "reverse"
             ? "Transaction reversed. History preserved."
-            : "Saved. One step closer.",
+            : action === "restore_goal"
+              ? "Goal restored to your active goals."
+              : "Saved. One step closer.",
     );
   };
   async function signOut() {
@@ -1249,6 +1268,9 @@ export default function App() {
                         goal={g}
                         data={data}
                         onOpen={() => setDialog({ kind: "detail", id: g.id })}
+                        onRestore={() =>
+                          setDialog({ kind: "restore_goal", id: g.id })
+                        }
                         onDeposit={() =>
                           setDialog({
                             kind: g.status === "active" ? "deposit" : "detail",
@@ -1438,7 +1460,9 @@ export default function App() {
                                         ? "Correct this entry?"
                                         : dialog.kind === "archive"
                                           ? "Make room for a new plan?"
-                                          : "A little guidance."
+                                          : dialog.kind === "restore_goal"
+                                            ? "Restore this goal?"
+                                            : "A little guidance."
           }
           eyebrow={
             dialog.kind === "detail"
@@ -1487,8 +1511,15 @@ export default function App() {
               save={save}
             />
           )}
-          {(dialog.kind === "reverse" || dialog.kind === "archive") && (
-            <ConfirmAction action={dialog.kind} id={dialog.id!} save={save} />
+          {(dialog.kind === "reverse" ||
+            dialog.kind === "archive" ||
+            dialog.kind === "restore_goal") && (
+            <ConfirmAction
+              action={dialog.kind}
+              id={dialog.id!}
+              goalName={selected?.name}
+              save={save}
+            />
           )}
           {dialog.kind === "help" && (
             <div className="help-content">
@@ -1536,10 +1567,12 @@ export default function App() {
 function ConfirmAction({
   action,
   id,
+  goalName,
   save,
 }: {
-  action: "reverse" | "archive";
+  action: "reverse" | "archive" | "restore_goal";
   id: string;
+  goalName?: string;
   save: SaveCommand;
 }) {
   const key = useRef(crypto.randomUUID()),
@@ -1548,9 +1581,18 @@ function ConfirmAction({
   return (
     <div className="form-stack">
       <p>
-        {action === "reverse"
-          ? "This adds an opposite entry on the original date. The original stays in history. A reversal is allowed only if it keeps all dated balances nonnegative."
-          : "This archives the empty goal and preserves its plans and history."}
+        {action === "reverse" ? (
+          "This adds an opposite entry on the original date. The original stays in history. A reversal is allowed only if it keeps all dated balances nonnegative."
+        ) : action === "restore_goal" ? (
+          <>
+            Put <strong>{goalName || "this goal"}</strong> back in your active
+            goals with its saved balance, milestones, and deadlines. Restoring a
+            goal does not move money. You can edit its deadlines after restoring
+            it.
+          </>
+        ) : (
+          "This archives the empty goal and preserves its plans and history."
+        )}
       </p>
       {error && (
         <p role="alert" className="form-error">
@@ -1579,7 +1621,9 @@ function ConfirmAction({
           ? "Saving…"
           : action === "reverse"
             ? "Reverse transaction"
-            : "Archive goal"}
+            : action === "restore_goal"
+              ? "Restore goal"
+              : "Archive goal"}
       </button>
     </div>
   );

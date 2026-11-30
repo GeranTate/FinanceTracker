@@ -72,7 +72,7 @@ Password reset uses Supabase email delivery. Allow the local URL http://127.0.0.
 - Acquisition closes the whole goal, including stretch milestones, while preserving history.
 - Editing a plan creates a new baseline at today's balance and preserves the previous plan in the export.
 - Corrections append reversals on the original date. Dated overdrafts are rejected. Transactions involving closed goals and acquisitions cannot be reversed through the UI.
-- Empty goals can be archived. JSON export includes transactions, goals, milestones, settings, and previous plans.
+- Empty goals can be archived and restored from **My goals → Archived**. Restoring returns the same goal, milestones, and deadlines to Active without moving money. JSON export includes transactions, goals, milestones, settings, and previous plans.
 
 The overview separates goal savings, Bank, and total tracked cash. Acquired purchases are not current savings. Currency stays fixed after recording money. The app does not perform currency conversion or estimate living expenses, interest, or investment returns.
 
