@@ -3157,3 +3157,214 @@ select:disabled {
     font-size: 10px;
   }
 }
+
+/* Current contributions and navigable savings charts. */
+.goal-paces {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--line, #e3e8df);
+  border-radius: 12px;
+  background: #f8faf6;
+  min-width: 0;
+}
+.goal-paces-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.goal-paces-heading select {
+  width: auto;
+  max-width: 100%;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  background: white;
+  border: 1px solid #dce3d6;
+  border-radius: 7px;
+  color: var(--ink);
+}
+.goal-pace-row {
+  padding: 12px 0;
+  border-bottom: 1px solid #e3e8df;
+}
+.goal-pace-row:last-of-type {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.goal-pace-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.goal-pace-title > span:last-child {
+  color: var(--muted);
+  font-size: 11px;
+}
+.goal-pace-title small {
+  font-size: 8px;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.goal-pace-amount {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin-top: 7px;
+}
+.goal-pace-amount strong {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.goal-pace-amount > span {
+  font-size: 11px;
+  color: #486c56;
+}
+.goal-pace-original,
+.goal-forecast {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.goal-forecast {
+  color: #486c56;
+}
+.goal-paces.compact {
+  padding: 12px;
+  margin: 14px 0;
+}
+.goal-paces.compact .goal-pace-amount strong {
+  font-size: 14px;
+}
+.goal-paces.compact .eyebrow {
+  font-size: 9px;
+}
+.goal-paces.compact .goal-pace-title > span {
+  overflow-wrap: anywhere;
+}
+.chart-panel > .goal-paces {
+  margin: 18px 12px 6px;
+}
+.goal-charts-grid .chart-panel > .goal-paces {
+  margin-inline: 24px;
+}
+.chart-controls {
+  margin: 16px 0;
+}
+.chart-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  gap: 3px;
+}
+.chart-ranges button {
+  font-size: 11px;
+  padding: 7px 10px;
+}
+.chart-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.chart-navigation button {
+  border: 1px solid #dce3d6;
+  border-radius: 6px;
+  background: white;
+  color: #486c56;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.chart-navigation button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.chart-visible-dates {
+  margin-top: 9px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.chart-inspector {
+  margin: 8px 0 16px;
+  padding: 12px;
+  border-radius: 9px;
+  background: #f5f8f3;
+}
+.chart-inspector label {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.chart-inspector input {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  accent-color: #486c56;
+}
+.chart-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 11px;
+}
+.chart-readout span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.chart-readout strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.goal-charts-grid .chart-controls,
+.goal-charts-grid .chart-inspector {
+  margin-inline: 24px;
+}
+.contribution-preview {
+  padding: 14px;
+  border: 1px solid #dce3d6;
+  border-radius: 10px;
+  background: #f8faf6;
+}
+.contribution-preview > p:not(.eyebrow) {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.contribution-preview strong {
+  font-size: 12px;
+}
+.pace-comparison strong {
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  .goal-paces {
+    padding: 12px;
+  }
+  .goal-charts-grid .chart-controls,
+  .goal-charts-grid .chart-inspector,
+  .goal-charts-grid .chart-panel > .goal-paces {
+    margin-inline: 12px;
+  }
+  .chart-ranges button {
+    padding: 7px 8px;
+  }
+  .goal-pace-amount strong {
+    font-size: 14px;
+  }
+}

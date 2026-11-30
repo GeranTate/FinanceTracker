@@ -484,10 +484,18 @@ test("subscriptions create credit charges once, catch up while closed, and prese
     ["2026-01-31", "2026-02-28", "2026-03-31"],
   );
   assert.equal(charges[0].due_date, "2026-02-28");
+  const [year, month] = now.split("-").map(Number);
+  const thisMonthEnd = new Date(Date.UTC(year, month, 0))
+    .toISOString()
+    .slice(0, 10);
+  const expectedNextCharge =
+    now < thisMonthEnd
+      ? thisMonthEnd
+      : new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10);
   assert.equal(
     (await snapshot()).subscriptions.find((s: any) => s.id === future)
       .next_charge_date,
-    "2026-11-30",
+    expectedNextCharge,
   );
   await assert.rejects(
     () => db.exec("select finance_private.sync_all_subscriptions()"),

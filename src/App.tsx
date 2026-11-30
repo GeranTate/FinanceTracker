@@ -41,7 +41,6 @@ import {
   dateLabel,
   goalBalance,
   money,
-  plan,
   requiredWeekly,
   today,
 } from "./lib/savings";
@@ -64,6 +63,8 @@ import { periodPlan } from "./lib/paySchedule";
 import IncomeOverview from "./IncomeOverview";
 import Purchases, { PurchaseForm } from "./Purchases";
 import GoalDetail from "./GoalDetail";
+import GoalPaces from "./GoalPaces";
+import { currentMainWeekly, milestonePaces } from "./lib/goalPlanning";
 import BankReserves from "./BankReserves";
 import Subscriptions, { SubscriptionForm } from "./Subscriptions";
 
@@ -316,9 +317,6 @@ function GoalCard({
   const balance = goalBalance(data, goal.id),
     p = periodPlan(m, balance, today(data.settings.timezone), data.settings),
     currency = data.settings.currency;
-  const stretch = data.milestones
-    .filter((m) => m.goal_id === goal.id && !m.is_primary && m.target > balance)
-    .sort((a, b) => a.target - b.target)[0];
   return (
     <article className="goal-card">
       <div className="goal-card-top">
@@ -370,6 +368,9 @@ function GoalCard({
         </span>
         <span>{dateLabel(goal.acquired_on || m.due_date, true)}</span>
       </div>
+      {goal.status === "active" && (
+        <GoalPaces data={data} goal={goal} compact />
+      )}
       <div className="goal-card-footer">
         <div>
           <strong>
@@ -378,27 +379,15 @@ function GoalCard({
               : p.status === "Scheduled"
                 ? dateLabel(goal.start_date, true)
                 : p.funded
-                  ? stretch
-                    ? money(
-                        plan(stretch, balance, today(data.settings.timezone))
-                          .weekly,
-                        currency,
-                      )
-                    : "Ready to acquire"
-                  : p.daysLeft <= 0
-                    ? "Past due date"
-                    : money(p.weekly, currency)}
+                  ? "Main target funded"
+                  : "Keep your plan moving"}
           </strong>
           <span>
             {goal.status !== "active"
               ? "View this goal’s story"
               : p.status === "Scheduled"
                 ? "Saving starts then"
-                : p.funded
-                  ? stretch
-                    ? "/ week to next milestone"
-                    : "You made it happen"
-                  : "/ week from today"}
+                : "Add savings from Bank"}
           </span>
         </div>
         <button
@@ -742,6 +731,15 @@ export default function App() {
       now,
     ),
     limit = capacity(data.settings);
+  const currentWeekly = currentMainWeekly(data, now);
+  const currentStretchWeekly = active
+    .filter((g) => g.start_date <= now)
+    .reduce(
+      (sum, g) =>
+        sum +
+        Math.max(0, ...milestonePaces(data, g, now).map((row) => row.amount)),
+      0,
+    );
   const behind = active.filter((g) => {
     const m = data.milestones.find((m) => m.goal_id === g.id && m.is_primary);
     return (
@@ -1021,12 +1019,25 @@ export default function App() {
                   </span>
                   <p className="eyebrow">A PACE WITH PURPOSE</p>
                   <h2>
-                    {money(requirement.weekly, currency)}
-                    <span>per week</span>
+                    {money(currentWeekly, currency)}
+                    <span>per week from today</span>
                   </h2>
                   <p>
-                    Peak pace for main milestones across your goals, including
-                    future starts. Stretch milestones stay optional.
+                    Current main-goal contributions, recalculated from your
+                    saved balances and remaining time.
+                  </p>
+                  <p className="pace-comparison">
+                    With all optional milestones:{" "}
+                    <strong>
+                      {money(
+                        Math.max(currentWeekly, currentStretchWeekly),
+                        currency,
+                      )}{" "}
+                      / week total
+                    </strong>
+                    <br />
+                    Minimum steady main pace across deadlines, including future
+                    starts: {money(requirement.weekly, currency)} / week.
                   </p>
                   <div className="pace-divider" />
                   {limit ? (
@@ -1040,8 +1051,8 @@ export default function App() {
                       )}
                       <span>
                         {requirement.weekly > limit.amount
-                          ? "A little beyond your budget"
-                          : "Within your current limit"}
+                          ? "Deadline-based plan exceeds your limit"
+                          : "Deadline-based plan fits your limit"}
                         <small>
                           {money(limit.amount, currency)} {limit.label}
                         </small>

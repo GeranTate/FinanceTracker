@@ -1,4 +1,11 @@
-import { useId } from "react";
+import { useId, useState } from "react";
+import {
+  addMonths,
+  availableRanges,
+  chartWindow,
+  type ChartRange,
+} from "./lib/chartWindow";
+import GoalPaces from "./GoalPaces";
 import {
   statusExpectedSavings,
   periodPlan,
@@ -25,6 +32,9 @@ export default function Chart({
   goalId?: string;
 }) {
   const gradientId = useId().replaceAll(":", "");
+  const [range, setRange] = useState<ChartRange>(3);
+  const [anchor, setAnchor] = useState<string>();
+  const [inspected, setInspected] = useState<string>();
   const data = goalId
     ? { ...source, goals: source.goals.filter((g) => g.id === goalId) }
     : source;
@@ -59,13 +69,33 @@ export default function Chart({
     "#647d48",
     "#7a6b50",
   ];
-  const start = milestones.reduce(
+  const fullStart = milestones.reduce(
     (s, m) => (m.baseline_date < s ? m.baseline_date : s),
-    now,
+    active.reduce(
+      (s, g) => (g.start_date < s ? g.start_date : s),
+      active[0].start_date,
+    ),
   );
-  const end = milestones.reduce(
+  const fullEnd = milestones.reduce(
     (s, m) => (m.due_date > s ? m.due_date : s),
     addDays(now, 1),
+  );
+  const plannedEnd = milestones.reduce(
+    (end, m) => (m.due_date > end ? m.due_date : end),
+    milestones[0].due_date,
+  );
+  const ranges = availableRanges(fullStart, plannedEnd);
+  const selectedRange = ranges.includes(range)
+    ? range
+    : ranges.includes(1)
+      ? 1
+      : "full";
+  const { start, end } = chartWindow(
+    fullStart,
+    fullEnd,
+    now,
+    selectedRange,
+    anchor,
   );
   const days = Math.max(1, day(end) - day(start)),
     steps = 32;
@@ -81,21 +111,35 @@ export default function Chart({
       .filter((d) => d >= start && d <= end),
   );
   dates.sort();
-  const points = [...new Set(dates)].map((date) => {
-    const expected = expectedSavings(data, date);
-    const stretch = expectedSavings(data, date, true);
-    const actual = active.reduce((sum, g) => {
-      const a = data.accounts.find((a) => a.goal_id === g.id);
-      return sum + (a ? accountBalance(data, a.id, date) : 0);
-    }, 0);
-    return { date, expected, stretch, actual };
-  });
+  const points = [...new Set(dates)]
+    .filter((date) => date >= start && date <= end)
+    .map((date) => {
+      const expected = expectedSavings(data, date);
+      const stretch = expectedSavings(data, date, true);
+      const actual = active.reduce((sum, g) => {
+        const a = data.accounts.find((a) => a.goal_id === g.id);
+        return sum + (a ? accountBalance(data, a.id, date) : 0);
+      }, 0);
+      return { date, expected, stretch, actual };
+    });
   const max =
     Math.max(
       100,
-      ...points.map((p) => Math.max(p.expected, p.stretch, p.actual)),
+      ...points.map((p) =>
+        Math.max(
+          p.expected,
+          p.stretch,
+          p.date <= now ? p.actual : 0,
+          ...stretchMilestones.map((m) =>
+            p.date < m.baseline_date ? 0 : plan(m, 0, p.date).expected,
+          ),
+        ),
+      ),
     ) * 1.15;
-  const x = (date: string) => 66 + ((day(date) - day(start)) / days) * 690,
+  const plotLeft = 100,
+    plotWidth = 656;
+  const x = (date: string) =>
+      plotLeft + ((day(date) - day(start)) / days) * plotWidth,
     y = (amount: number) => 212 - (amount / max) * 180;
   const actual = points.filter((p) => p.date <= now);
   const plannedPath = points
@@ -124,8 +168,84 @@ export default function Chart({
     Math.abs(difference) <= 1
       ? "On track"
       : `${money(Math.abs(difference), data.settings.currency)} ${difference < -1 ? "behind" : "ahead"}`;
+  const inspectDate =
+    inspected && inspected >= start && inspected <= end
+      ? inspected
+      : now >= start && now <= end
+        ? now
+        : start;
+  const inspectActual = active.reduce((sum, g) => {
+    const account = data.accounts.find((a) => a.goal_id === g.id);
+    return sum + (account ? accountBalance(data, account.id, inspectDate) : 0);
+  }, 0);
+  const title = goalId ? active[0]?.name : "All goals";
   return (
     <>
+      <div className="chart-controls">
+        <div
+          className="segmented chart-ranges"
+          role="group"
+          aria-label={`${title} chart range`}
+        >
+          {ranges.map((value) => (
+            <button
+              type="button"
+              key={value}
+              aria-pressed={selectedRange === value}
+              className={selectedRange === value ? "selected" : ""}
+              onClick={() => {
+                setRange(value);
+                setAnchor(undefined);
+                setInspected(undefined);
+              }}
+            >
+              {value === "full"
+                ? "Full time"
+                : value === 12
+                  ? "1 year"
+                  : `${value} ${value === 1 ? "month" : "months"}`}
+            </button>
+          ))}
+        </div>
+        <div className="chart-navigation">
+          <button
+            type="button"
+            aria-label={`Previous period for ${title}`}
+            disabled={selectedRange === "full" || start <= fullStart}
+            onClick={() => {
+              if (selectedRange !== "full")
+                setAnchor(addMonths(start, -selectedRange));
+              setInspected(undefined);
+            }}
+          >
+            ← Previous
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAnchor(undefined);
+              setInspected(undefined);
+            }}
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            aria-label={`Next period for ${title}`}
+            disabled={selectedRange === "full" || end >= fullEnd}
+            onClick={() => {
+              if (selectedRange !== "full")
+                setAnchor(addMonths(start, selectedRange));
+              setInspected(undefined);
+            }}
+          >
+            Next →
+          </button>
+        </div>
+        <p className="chart-visible-dates">
+          {dateLabel(start)} – {dateLabel(end)}
+        </p>
+      </div>
       <div className="chart-summary">
         <span className={difference < -1 ? "behind-text" : ""}>
           Main plan: <strong>{pace(difference)}</strong>
@@ -184,6 +304,30 @@ export default function Chart({
       </div>
       <svg
         className="savings-chart"
+        onPointerMove={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          const position = Math.max(
+            0,
+            Math.min(
+              1,
+              (((event.clientX - rect.left) / rect.width) * 790 - plotLeft) /
+                plotWidth,
+            ),
+          );
+          setInspected(addDays(start, Math.round(days * position)));
+        }}
+        onPointerDown={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          const position = Math.max(
+            0,
+            Math.min(
+              1,
+              (((event.clientX - rect.left) / rect.width) * 790 - plotLeft) /
+                plotWidth,
+            ),
+          );
+          setInspected(addDays(start, Math.round(days * position)));
+        }}
         viewBox="0 0 790 258"
         role="img"
         aria-label={`${goalId ? active[0]?.name : "Savings plan for your active goals"}. Currently saved ${money(current, data.settings.currency)}. ${goalId ? "Solid blue is the main target; each dotted line is a separate stretch milestone; green is recorded savings." : "Solid green is recorded savings; gray dashed is the main plan; purple dashed includes stretch targets."} Main plan: ${pace(difference)}.`}
@@ -197,15 +341,20 @@ export default function Chart({
         {[0, 0.33, 0.66, 1].map((t) => (
           <g key={t}>
             <line
-              x1="66"
+              x1={plotLeft}
               x2="756"
               y1={y(t * max)}
               y2={y(t * max)}
               stroke="#e8ebe5"
               strokeDasharray="3 5"
             />
-            <text x="50" y={y(t * max) + 4} textAnchor="end">
-              {money(t * max, data.settings.currency, true)}
+            <text x="84" y={y(t * max) + 4} textAnchor="end">
+              {new Intl.NumberFormat("en-US", {
+                style: "currency",
+                currency: data.settings.currency,
+                notation: "compact",
+                maximumFractionDigits: 1,
+              }).format((t * max) / 100)}
             </text>
           </g>
         ))}
@@ -251,7 +400,7 @@ export default function Chart({
         {actual.length > 0 && (
           <>
             <path
-              d={`${actualPath} L${x(actual[actual.length - 1].date)},212 L66,212 Z`}
+              d={`${actualPath} L${x(actual[actual.length - 1].date)},212 L${x(actual[0].date)},212 Z`}
               fill={`url(#${gradientId})`}
             />
             <path
@@ -261,6 +410,10 @@ export default function Chart({
               strokeWidth="3"
               strokeLinejoin="round"
             />
+          </>
+        )}
+        {now >= start && now <= end && (
+          <>
             <circle
               cx={x(now)}
               cy={y(current)}
@@ -287,6 +440,15 @@ export default function Chart({
             </text>
           </>
         )}
+        <line
+          x1={x(inspectDate)}
+          x2={x(inspectDate)}
+          y1="26"
+          y2="212"
+          stroke="#43688b"
+          opacity=".35"
+          strokeDasharray="3 4"
+        />
         {[0, 0.25, 0.5, 0.75, 1].map((t) => {
           const date = addDays(start, Math.round(days * t));
           return (
@@ -294,12 +456,77 @@ export default function Chart({
               {new Date(date + "T12:00:00Z").toLocaleDateString("en-US", {
                 timeZone: "UTC",
                 month: "short",
-                year: "2-digit",
+                ...(days <= 190
+                  ? { day: "numeric" as const }
+                  : { year: "2-digit" as const }),
               })}
             </text>
           );
         })}
       </svg>
+      <div className="chart-inspector">
+        <label>
+          <span>Inspect a date · {dateLabel(inspectDate)}</span>
+          <input
+            type="range"
+            aria-label={`Inspect ${title} chart date`}
+            min={0}
+            max={days}
+            value={day(inspectDate) - day(start)}
+            onChange={(e) =>
+              setInspected(addDays(start, Number(e.target.value)))
+            }
+            aria-valuetext={dateLabel(inspectDate)}
+          />
+        </label>
+        <div className="chart-readout" aria-live="polite">
+          <span>
+            Saved{" "}
+            <strong>
+              {inspectDate <= now
+                ? money(inspectActual, data.settings.currency)
+                : "Future date"}
+            </strong>
+          </span>
+          <span>
+            Main plan{" "}
+            <strong>
+              {money(
+                expectedSavings(data, inspectDate),
+                data.settings.currency,
+              )}
+            </strong>
+          </span>
+          {goalId
+            ? stretchMilestones.map((m) => (
+                <span key={m.id}>
+                  {m.name}{" "}
+                  <strong>
+                    {money(
+                      inspectDate < m.baseline_date
+                        ? 0
+                        : plan(m, 0, inspectDate).expected,
+                      data.settings.currency,
+                    )}
+                  </strong>
+                </span>
+              ))
+            : hasStretch && (
+                <span>
+                  With stretch{" "}
+                  <strong>
+                    {money(
+                      expectedSavings(data, inspectDate, true),
+                      data.settings.currency,
+                    )}
+                  </strong>
+                </span>
+              )}
+        </div>
+      </div>
+      {goalId && active[0] && (
+        <GoalPaces data={data} goal={active[0]} compact />
+      )}
       {hasStretch && (
         <p className="fine-print">
           {goalId

@@ -1,4 +1,5 @@
 import Chart from "./Chart";
+import GoalPaces from "./GoalPaces";
 import { periodPlan, paySchedule } from "./lib/paySchedule";
 import { useState } from "react";
 import {
@@ -159,6 +160,7 @@ export default function GoalDetail({
       </div>
       {goal.status === "active" && (
         <>
+          <GoalPaces data={data} goal={goal} />
           <div className="detail-metrics">
             <div>
               <span>Still to save</span>

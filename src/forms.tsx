@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowRight, Check, Plus, Trash2 } from "lucide-react";
 import { bankReserves } from "./lib/recurring";
 import PayScheduleFields from "./PayScheduleFields";
+import GoalPaces from "./GoalPaces";
 import { paySchedule } from "./lib/paySchedule";
 import IncomeFields, { incomeDraft, parseIncomeDraft } from "./IncomeFields";
 import type { CommandPayload, Goal, Snapshot } from "./types";
@@ -593,6 +594,21 @@ export function MoneyForm({
             from Bank.
           </p>
         ))}
+      {fromBank && goal && price > 0 && !scheduled && (
+        <section
+          className="contribution-preview"
+          aria-label="Contribution impact"
+          aria-live="polite"
+        >
+          <p className="eyebrow">How this changes your plan</p>
+          <GoalPaces
+            data={data}
+            goal={goal}
+            compact
+            previewBalance={saved + price}
+          />
+        </section>
+      )}
       {mode === "spend" && (
         <p className="form-note">
           Spending comes from Bank. Available:{" "}
